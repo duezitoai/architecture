@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>duezitoAI — Arquitetura Multiagentes</title>
+<meta name="description" content="Arquitetura técnica do sistema multiagentes duezitoAI">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧠</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0e1a;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #e0e6f0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Ambient glow */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 10%, rgba(99,102,241,0.07) 0%, transparent 70%),
+      radial-gradient(ellipse 50% 40% at 80% 50%, rgba(139,92,246,0.05) 0%, transparent 70%),
+      radial-gradient(ellipse 40% 30% at 50% 90%, rgba(59,130,246,0.04) 0%, transparent 60%);
+  }
+
+  .page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 48px 32px 60px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ─── Header ─── */
+  .header { text-align: center; margin-bottom: 48px; }
+
+  .badge {
+    display: inline-block;
+    background: linear-gradient(135deg, rgba(99,102,241,0.18), rgba(139,92,246,0.18));
+    border: 1px solid rgba(99,102,241,0.3);
+    border-radius: 20px;
+    padding: 6px 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: #a5b4fc;
+    margin-bottom: 18px;
+  }
+
+  .header h1 {
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 900;
+    background: linear-gradient(135deg, #818cf8 0%, #c084fc 50%, #60a5fa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -0.5px;
+    line-height: 1.15;
+  }
+
+  .header .subtitle {
+    font-size: 14px;
+    color: #64748b;
+    margin-top: 10px;
+    font-weight: 400;
+  }
+
+  /* ─── Shared card styles ─── */
+  .card {
+    border-radius: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* ─── User Layer ─── */
+  .user-layer {
+    background: linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.06));
+    border: 1px solid rgba(99,102,241,0.22);
+    border-radius: 16px;
+    padding: 24px 32px;
+    text-align: center;
+    margin-bottom: 0;
+  }
+
+  .user-layer h3 {
+    font-size: 17px;
+    font-weight: 700;
+    color: #c4b5fd;
+    margin-bottom: 14px;
+  }
+
+  .channels {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .channel-tag {
+    background: rgba(99,102,241,0.12);
+    border: 1px solid rgba(99,102,241,0.2);
+    border-radius: 8px;
+    padding: 6px 16px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #a5b4fc;
+    transition: all 0.2s;
+  }
+
+  .channel-tag:hover {
+    background: rgba(99,102,241,0.2);
+    border-color: rgba(99,102,241,0.4);
+    transform: translateY(-1px);
+  }
+
+  /* ─── Connector ─── */
+  .connector {
+    display: flex;
+    justify-content: center;
+    padding: 8px 0;
+  }
+
+  .arrow-down {
+    width: 2px;
+    height: 36px;
+    background: linear-gradient(to bottom, rgba(99,102,241,0.5), rgba(139,92,246,0.5));
+    position: relative;
+  }
+
+  .arrow-down::after {
+    content: '';
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid rgba(139,92,246,0.5);
+  }
+
+  /* ─── Core Block ─── */
+  .core-block {
+    background: linear-gradient(135deg, rgba(99,102,241,0.14), rgba(139,92,246,0.08));
+    border: 1.5px solid rgba(129,140,248,0.3);
+    border-radius: 20px;
+    padding: 28px 32px;
+    margin-bottom: 0;
+    box-shadow: 0 0 60px rgba(99,102,241,0.06), inset 0 1px 0 rgba(255,255,255,0.04);
+  }
+
+  .core-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+
+  .core-icon {
+    width: 56px;
+    height: 56px;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    box-shadow: 0 4px 24px rgba(99,102,241,0.3);
+    flex-shrink: 0;
+  }
+
+  .core-title { font-size: 24px; font-weight: 800; color: #e0e7ff; }
+  .core-subtitle { font-size: 13px; color: #818cf8; font-weight: 500; margin-top: 2px; }
+
+  .core-features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+  }
+
+  .feat {
+    background: rgba(15,23,42,0.5);
+    border: 1px solid rgba(99,102,241,0.12);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.2s;
+  }
+
+  .feat:hover {
+    background: rgba(99,102,241,0.08);
+    border-color: rgba(99,102,241,0.25);
+    transform: translateY(-1px);
+  }
+
+  .feat-icon {
+    width: 34px;
+    height: 34px;
+    background: rgba(99,102,241,0.12);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  .feat-text {
+    font-size: 12px;
+    font-weight: 500;
+    color: #cbd5e1;
+  }
+
+  /* ─── Multi-connector ─── */
+  .multi-connector {
+    display: flex;
+    justify-content: center;
+    height: 50px;
+  }
+
+  .multi-connector svg { width: 100%; max-width: 900px; height: 50px; }
+
+  /* ─── Agent Cards ─── */
+  .agents-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 36px;
+  }
+
+  @media (max-width: 800px) {
+    .agents-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  .agent-card {
+    border-radius: 16px;
+    padding: 24px 18px 20px;
+    text-align: center;
+    position: relative;
+    transition: all 0.3s;
+  }
+
+  .agent-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  }
+
+  .agent-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    padding: 1.5px;
+    background: var(--grad);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .agent-icon-wrap {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    margin: 0 auto 14px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.25);
+  }
+
+  .agent-card h4 { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .agent-card .domain { font-size: 11px; color: #94a3b8; margin-bottom: 14px; }
+
+  .tech-tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .tech-tag {
+    font-size: 10px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-weight: 500;
+  }
+
+  /* Agent theme colors */
+  .agent-data { --grad: linear-gradient(135deg, #3b82f6, #06b6d4); background: rgba(59,130,246,0.06); }
+  .agent-data .agent-icon-wrap { background: linear-gradient(135deg, #3b82f6, #06b6d4); }
+  .agent-data h4 { color: #93c5fd; }
+  .agent-data .tech-tag { background: rgba(59,130,246,0.12); color: #93c5fd; border: 1px solid rgba(59,130,246,0.2); }
+
+  .agent-infra { --grad: linear-gradient(135deg, #10b981, #34d399); background: rgba(16,185,129,0.06); }
+  .agent-infra .agent-icon-wrap { background: linear-gradient(135deg, #10b981, #34d399); }
+  .agent-infra h4 { color: #6ee7b7; }
+  .agent-infra .tech-tag { background: rgba(16,185,129,0.12); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.2); }
+
+  .agent-web3 { --grad: linear-gradient(135deg, #f59e0b, #f97316); background: rgba(245,158,11,0.06); }
+  .agent-web3 .agent-icon-wrap { background: linear-gradient(135deg, #f59e0b, #f97316); }
+  .agent-web3 h4 { color: #fcd34d; }
+  .agent-web3 .tech-tag { background: rgba(245,158,11,0.12); color: #fcd34d; border: 1px solid rgba(245,158,11,0.2); }
+
+  .agent-future { --grad: linear-gradient(135deg, #64748b, #94a3b8); background: rgba(100,116,139,0.06); }
+  .agent-future .agent-icon-wrap { background: linear-gradient(135deg, #475569, #64748b); }
+  .agent-future h4 { color: #94a3b8; }
+  .agent-future .tech-tag { background: rgba(100,116,139,0.12); color: #94a3b8; border: 1px solid rgba(100,116,139,0.2); }
+
+  /* ─── Bottom Grid ─── */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 700px) {
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+
+  .section-card {
+    background: rgba(15,23,42,0.55);
+    border: 1px solid rgba(99,102,241,0.1);
+    border-radius: 16px;
+    padding: 24px 22px;
+    backdrop-filter: blur(8px);
+  }
+
+  .section-card h3 {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #e0e7ff;
+  }
+
+  .sec-icon {
+    width: 30px;
+    height: 30px;
+    background: rgba(99,102,241,0.12);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+
+  /* Memory */
+  .memory-tree {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    line-height: 1.8;
+    color: #94a3b8;
+  }
+  .memory-tree .folder { color: #818cf8; font-weight: 600; }
+  .memory-tree .desc { color: #475569; }
+
+  .persist-rules { margin-top: 16px; }
+  .persist-rules h4 { font-size: 12px; font-weight: 600; color: #c4b5fd; margin-bottom: 10px; }
+  .persist-item {
+    font-size: 11px;
+    line-height: 1.8;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .persist-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Security */
+  .sec-layers { display: flex; flex-direction: column; gap: 8px; }
+
+  .sec-layer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    transition: all 0.2s;
+  }
+  .sec-layer:hover { transform: translateX(4px); }
+
+  .sec-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .sec-green { background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.12); }
+  .sec-green .sec-dot { background: #10b981; box-shadow: 0 0 8px rgba(16,185,129,0.4); }
+  .sec-green .sec-label { color: #6ee7b7; }
+
+  .sec-yellow { background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.12); }
+  .sec-yellow .sec-dot { background: #f59e0b; box-shadow: 0 0 8px rgba(245,158,11,0.4); }
+  .sec-yellow .sec-label { color: #fcd34d; }
+
+  .sec-red { background: rgba(239,68,68,0.06); border: 1px solid rgba(239,68,68,0.12); }
+  .sec-red .sec-dot { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,0.4); }
+  .sec-red .sec-label { color: #fca5a5; }
+
+  .sec-flow {
+    margin-top: 14px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #c4b5fd;
+    text-align: center;
+    padding: 8px;
+    background: rgba(99,102,241,0.06);
+    border-radius: 8px;
+    border: 1px solid rgba(99,102,241,0.1);
+  }
+
+  /* Flow steps */
+  .flow-steps { display: flex; flex-direction: column; gap: 6px; }
+
+  .flow-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+
+  .step-num {
+    width: 24px;
+    height: 24px;
+    background: rgba(99,102,241,0.15);
+    border: 1px solid rgba(99,102,241,0.25);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #a5b4fc;
+    flex-shrink: 0;
+  }
+
+  /* Scale items */
+  .scale-items { display: flex; flex-direction: column; gap: 10px; }
+
+  .scale-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 12px;
+    color: #94a3b8;
+    line-height: 1.4;
+  }
+
+  .scale-diamond {
+    color: #818cf8;
+    font-size: 10px;
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+
+  /* ─── Footer ─── */
+  .footer {
+    text-align: center;
+    padding-top: 32px;
+    margin-top: 40px;
+    font-size: 12px;
+    color: #334155;
+    border-top: 1px solid rgba(99,102,241,0.06);
+  }
+
+  .footer a {
+    color: #4f46e5;
+    text-decoration: none;
+  }
+
+  /* Animations */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .animate {
+    animation: fadeUp 0.6s ease-out both;
+  }
+
+  .delay-1 { animation-delay: 0.1s; }
+  .delay-2 { animation-delay: 0.2s; }
+  .delay-3 { animation-delay: 0.3s; }
+  .delay-4 { animation-delay: 0.4s; }
+  .delay-5 { animation-delay: 0.5s; }
+  .delay-6 { animation-delay: 0.6s; }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- Header -->
+  <div class="header animate">
+    <div class="badge">Arquitetura Técnica v1.0</div>
+    <h1>duezitoAI — Sistema Multiagentes</h1>
+    <p class="subtitle">Orquestração inteligente com agentes especializados · Fevereiro 2026</p>
+  </div>
+
+  <!-- User Layer -->
+  <div class="user-layer animate delay-1">
+    <h3>👤 Duezito (Humano)</h3>
+    <div class="channels">
+      <span class="channel-tag">💬 Webchat</span>
+      <span class="channel-tag">🎮 Discord</span>
+      <span class="channel-tag">📱 Telegram</span>
+      <span class="channel-tag">⌨️ CLI</span>
+      <span class="channel-tag">🔗 API</span>
+    </div>
+  </div>
+
+  <!-- Connector -->
+  <div class="connector"><div class="arrow-down"></div></div>
+
+  <!-- Core Block -->
+  <div class="core-block animate delay-2">
+    <div class="core-header">
+      <div class="core-icon">🧠</div>
+      <div>
+        <div class="core-title">duezitoAI Core</div>
+        <div class="core-subtitle">Orquestrador Central · OpenClaw Main Session</div>
+      </div>
+    </div>
+    <div class="core-features">
+      <div class="feat"><div class="feat-icon">🔀</div><span class="feat-text">Roteamento por domínio</span></div>
+      <div class="feat"><div class="feat-icon">🧩</div><span class="feat-text">Decomposição de problemas</span></div>
+      <div class="feat"><div class="feat-icon">📋</div><span class="feat-text">Consolidação de respostas</span></div>
+      <div class="feat"><div class="feat-icon">🧠</div><span class="feat-text">Memória central + contexto</span></div>
+      <div class="feat"><div class="feat-icon">✅</div><span class="feat-text">Gate de aprovação</span></div>
+      <div class="feat"><div class="feat-icon">🔒</div><span class="feat-text">Controle de segurança</span></div>
+    </div>
+  </div>
+
+  <!-- Multi-connector -->
+  <div class="multi-connector">
+    <svg viewBox="0 0 1000 50" preserveAspectRatio="xMidYMin meet">
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(139,92,246,0.4)"/><stop offset="100%" stop-color="rgba(59,130,246,0.4)"/></linearGradient>
+        <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(139,92,246,0.4)"/><stop offset="100%" stop-color="rgba(16,185,129,0.4)"/></linearGradient>
+        <linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(139,92,246,0.4)"/><stop offset="100%" stop-color="rgba(245,158,11,0.4)"/></linearGradient>
+        <linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="rgba(139,92,246,0.4)"/><stop offset="100%" stop-color="rgba(100,116,139,0.4)"/></linearGradient>
+      </defs>
+      <line x1="500" y1="0" x2="140" y2="48" stroke="url(#g1)" stroke-width="2"/>
+      <line x1="500" y1="0" x2="380" y2="48" stroke="url(#g2)" stroke-width="2"/>
+      <line x1="500" y1="0" x2="620" y2="48" stroke="url(#g3)" stroke-width="2"/>
+      <line x1="500" y1="0" x2="860" y2="48" stroke="url(#g4)" stroke-width="2"/>
+      <polygon points="140,48 133,38 147,38" fill="rgba(59,130,246,0.5)"/>
+      <polygon points="380,48 373,38 387,38" fill="rgba(16,185,129,0.5)"/>
+      <polygon points="620,48 613,38 627,38" fill="rgba(245,158,11,0.5)"/>
+      <polygon points="860,48 853,38 867,38" fill="rgba(100,116,139,0.5)"/>
+    </svg>
+  </div>
+
+  <!-- Agent Cards -->
+  <div class="agents-grid animate delay-3">
+    <div class="agent-card agent-data">
+      <div class="agent-icon-wrap">📊</div>
+      <h4>Data Engineer</h4>
+      <p class="domain">Pipelines · Lakehouse · Analytics</p>
+      <div class="tech-tags">
+        <span class="tech-tag">Databricks</span>
+        <span class="tech-tag">PySpark</span>
+        <span class="tech-tag">Delta</span>
+        <span class="tech-tag">DLT</span>
+        <span class="tech-tag">Unity Catalog</span>
+      </div>
+    </div>
+
+    <div class="agent-card agent-infra">
+      <div class="agent-icon-wrap">🏗️</div>
+      <h4>Infra Architect</h4>
+      <p class="domain">Cloud · IaC · DevOps · Security</p>
+      <div class="tech-tags">
+        <span class="tech-tag">Terraform</span>
+        <span class="tech-tag">Azure</span>
+        <span class="tech-tag">AWS</span>
+        <span class="tech-tag">K8s</span>
+        <span class="tech-tag">CI/CD</span>
+      </div>
+    </div>
+
+    <div class="agent-card agent-web3">
+      <div class="agent-icon-wrap">⛓️</div>
+      <h4>Web3 Analyst</h4>
+      <p class="domain">Blockchain · DeFi · On-chain</p>
+      <div class="tech-tags">
+        <span class="tech-tag">Dune</span>
+        <span class="tech-tag">Flipside</span>
+        <span class="tech-tag">Python</span>
+        <span class="tech-tag">APIs</span>
+      </div>
+    </div>
+
+    <div class="agent-card agent-future">
+      <div class="agent-icon-wrap">🔮</div>
+      <h4>Futuros Agentes</h4>
+      <p class="domain">ML · Security · FinOps · …</p>
+      <div class="tech-tags">
+        <span class="tech-tag">Extensível</span>
+        <span class="tech-tag">Plug & Play</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom 4 sections -->
+  <div class="bottom-grid">
+
+    <!-- Memory Model -->
+    <div class="section-card animate delay-4">
+      <h3><span class="sec-icon">💾</span> Modelo de Memória</h3>
+      <div class="memory-tree">
+        <span class="folder">workspace-&lt;agent&gt;/</span><br>
+        ├── SOUL.md <span class="desc">— Identidade e regras</span><br>
+        ├── AGENTS.md <span class="desc">— Escopo e skills</span><br>
+        ├── USER.md <span class="desc">— Contexto do usuário</span><br>
+        ├── TOOLS.md <span class="desc">— Ferramentas</span><br>
+        ├── MEMORY.md <span class="desc">— Memória curada</span><br>
+        ├── <span class="folder">memory/</span> <span class="desc">— Logs diários</span><br>
+        └── <span class="folder">docs/</span> <span class="desc">— Artefatos técnicos</span>
+      </div>
+      <div class="persist-rules">
+        <h4>Regras de Persistência</h4>
+        <div class="persist-item"><span class="persist-dot" style="background:#10b981"></span> Decisão técnica → memory/YYYY-MM-DD.md</div>
+        <div class="persist-item"><span class="persist-dot" style="background:#f59e0b"></span> Preferência permanente → MEMORY.md</div>
+        <div class="persist-item"><span class="persist-dot" style="background:#3b82f6"></span> Artefato de design → docs/</div>
+      </div>
+    </div>
+
+    <!-- Security Model -->
+    <div class="section-card animate delay-4">
+      <h3><span class="sec-icon">🛡️</span> Modelo de Segurança</h3>
+      <div class="sec-layers">
+        <div class="sec-layer sec-green"><span class="sec-dot"></span><span class="sec-label">Leitura — Livre (arquivos, schemas, análises)</span></div>
+        <div class="sec-layer sec-green"><span class="sec-dot"></span><span class="sec-label">Escrita local — Livre (memória, docs, drafts)</span></div>
+        <div class="sec-layer sec-yellow"><span class="sec-dot"></span><span class="sec-label">Escrita produção — Requer aprovação</span></div>
+        <div class="sec-layer sec-red"><span class="sec-dot"></span><span class="sec-label">Ações destrutivas — Bloqueadas por padrão</span></div>
+        <div class="sec-layer sec-red"><span class="sec-dot"></span><span class="sec-label">Segredos — Apenas vault / secret scopes</span></div>
+      </div>
+      <div class="sec-flow">Humano → Core (gate) → Subagente (execução)</div>
+    </div>
+
+    <!-- Task Flow -->
+    <div class="section-card animate delay-5">
+      <h3><span class="sec-icon">🔄</span> Fluxo de Vida da Tarefa</h3>
+      <div class="flow-steps">
+        <div class="flow-step"><span class="step-num">1</span> Input do usuário via canal</div>
+        <div class="flow-step"><span class="step-num">2</span> Core classifica domínio</div>
+        <div class="flow-step"><span class="step-num">3</span> Core spawna subagente</div>
+        <div class="flow-step"><span class="step-num">4</span> Subagente carrega contexto (SOUL, USER, memory)</div>
+        <div class="flow-step"><span class="step-num">5</span> Subagente executa tarefa</div>
+        <div class="flow-step"><span class="step-num">6</span> Retorna output estruturado</div>
+        <div class="flow-step"><span class="step-num">7</span> Core sintetiza e apresenta</div>
+        <div class="flow-step"><span class="step-num">8</span> Memória atualizada (se decisão relevante)</div>
+      </div>
+    </div>
+
+    <!-- Scalability -->
+    <div class="section-card animate delay-5">
+      <h3><span class="sec-icon">📈</span> Escalabilidade</h3>
+      <div class="scale-items">
+        <div class="scale-item"><span class="scale-diamond">◆</span> Criar workspace: workspace-&lt;domain&gt;</div>
+        <div class="scale-item"><span class="scale-diamond">◆</span> Definir SOUL.md, AGENTS.md, TOOLS.md</div>
+        <div class="scale-item"><span class="scale-diamond">◆</span> Copiar USER.md compartilhado</div>
+        <div class="scale-item"><span class="scale-diamond">◆</span> Registrar no Core como agente disponível</div>
+        <div class="scale-item"><span class="scale-diamond">◆</span> Definir regras de roteamento no Core</div>
+        <div class="scale-item"><span class="scale-diamond">◆</span> Paralelismo cross-domain suportado</div>
+        <div class="scale-item"><span class="scale-diamond">◆</span> Template padronizado para novos agentes</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <div class="footer animate delay-6">
+    duezitoAI · Sistema Multiagentes · Powered by <a href="https://github.com/duezitoai">OpenClaw</a> · Fevereiro 2026
+  </div>
+
+</div>
+
+</body>
+</html>
